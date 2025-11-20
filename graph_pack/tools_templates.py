@@ -2,11 +2,11 @@
 from icecream import ic
 from langchain.tools import tool  
 from lightrag import QueryParam
-import logging
 
 # Локальные импорты
 from graph_pack.graph_utils import get_default_init_rag
 from config import GRAPH_SEARCH_MODE
+from utils.logs_module import logger
 
 def get_search_tool(RAG):
     @tool
@@ -19,8 +19,12 @@ def get_search_tool(RAG):
         Returns:
             A list of answers or the most relevant response from the knowledge base.
         """
-        logging.debug('-------------------------------- USE Graph Search --------------------------------')
-        logging.debug('QUERY : ' + query)
+        logger.debug('-------------------------------- USE Graph Search --------------------------------')
+        logger.debug('QUERY : ' + query)
 
-        return RAG.query(query, param=QueryParam(mode=GRAPH_SEARCH_MODE, only_need_context = False))
+        logger.debug("RAG search start: %s", query)
+        result = RAG.query(query, param=QueryParam(mode=GRAPH_SEARCH_MODE, only_need_context = False))
+        logger.debug("RAG search done :%r", result)
+        return result
+        
     return search

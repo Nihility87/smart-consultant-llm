@@ -103,15 +103,15 @@ if __name__ == '__main__':
 
     tools = {
         'search': search,
-        'submit_meter_reading': submit_meter_reading,
-        'get_last_meter_reading': get_last_meter_reading,
-        'schedule_medical_appointment': schedule_medical_appointment,
-        'get_medical_appointments': get_medical_appointments,
-        'enroll_child_in_school': enroll_child_in_school,
-        'get_school_enrollments': get_school_enrollments,
-        'register_vehicle': register_vehicle,
-        'get_registered_vehicles': get_registered_vehicles,
-        'get_all_meter_readings': get_all_meter_readings,
+        # 'submit_meter_reading': submit_meter_reading,
+        # 'get_last_meter_reading': get_last_meter_reading,
+        # 'schedule_medical_appointment': schedule_medical_appointment,
+        # 'get_medical_appointments': get_medical_appointments,
+        # 'enroll_child_in_school': enroll_child_in_school,
+        # 'get_school_enrollments': get_school_enrollments,
+        # 'register_vehicle': register_vehicle,
+        # 'get_registered_vehicles': get_registered_vehicles,
+        # 'get_all_meter_readings': get_all_meter_readings,
         'get_bot_description': get_bot_description,
         'get_user_info':get_user_info
     }
