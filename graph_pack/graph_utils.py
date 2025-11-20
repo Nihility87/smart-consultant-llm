@@ -9,6 +9,7 @@ from lightrag.kg.shared_storage import initialize_pipeline_status
 
 from config import DOCUMENTS_DIR, LLM_CONFIG, WORKING_DIR
 from graph_pack.models import FileMetadata
+from utils.logs_module import logger
 
 
 DEFAULT_WORKSPACE = os.getenv("LIGHTRAG_WORKSPACE", "link-one-workspace")
@@ -62,8 +63,96 @@ def init_db_directory(name_directory: str):
     Path(name_directory).mkdir(parents=True, exist_ok=True)
 
 
+def _extract_text_from_pdf(file_path: Path) -> str:
+    """Extract text content from PDF file using PyMuPDF.
+    
+    Args:
+        file_path: Path to the PDF file
+        
+    Returns:
+        Extracted text content as string
+    """
+    try:
+        import fitz  # PyMuPDF
+        doc = fitz.open(file_path)
+        text_parts = []
+        for page in doc:
+            text_parts.append(page.get_text())
+        doc.close()
+        return "\n".join(text_parts)
+    except ImportError:
+        logger.error("PyMuPDF (fitz) not installed. Install with: pip install pymupdf")
+        raise
+    except Exception as e:
+        logger.error(f"Error extracting text from PDF {file_path}: {e}")
+        return ""
+
+
+def _extract_text_from_docx(file_path: Path) -> str:
+    """Extract text content from DOCX file using python-docx.
+    
+    Args:
+        file_path: Path to the DOCX file
+        
+    Returns:
+        Extracted text content as string
+    """
+    try:
+        from docx import Document
+        doc = Document(file_path)
+        text_parts = []
+        for paragraph in doc.paragraphs:
+            if paragraph.text.strip():
+                text_parts.append(paragraph.text)
+        return "\n".join(text_parts)
+    except ImportError:
+        logger.error("python-docx not installed. Install with: pip install python-docx")
+        raise
+    except Exception as e:
+        logger.error(f"Error extracting text from DOCX {file_path}: {e}")
+        return ""
+
+
+def _extract_text_from_file(file_path: Path) -> str:
+    """Extract text content from file based on its extension.
+    
+    Supports multiple file formats: TXT, PDF, DOCX, DOC
+    
+    Args:
+        file_path: Path to the file
+        
+    Returns:
+        Extracted text content as string
+    """
+    suffix = file_path.suffix.lower()
+    
+    if suffix == '.txt':
+        return file_path.read_text(encoding="utf-8")
+    elif suffix == '.pdf':
+        return _extract_text_from_pdf(file_path)
+    elif suffix in ['.docx', '.doc']:
+        # Note: python-docx primarily supports .docx, not .doc
+        # For .doc files, you may need additional libraries or conversion
+        return _extract_text_from_docx(file_path)
+    else:
+        logger.warning(f"Unsupported file type: {suffix}. Skipping {file_path.name}")
+        return ""
+
+
 def _load_documents_from_dir(files_dir: str, workspace: str | None = None) -> Tuple[list[str], list[str]]:
-    """Load documents from directory and create file metadata as JSON strings."""
+    """Load documents from directory and create file metadata as JSON strings.
+    
+    Supports multiple file formats: TXT, PDF, DOCX, DOC.
+    Uses individual libraries: PyMuPDF for PDF, python-docx for DOCX.
+    Better Windows compatibility than textract which requires complex setup.
+    
+    Args:
+        files_dir: Directory containing files to load
+        workspace: Workspace name for metadata
+        
+    Returns:
+        Tuple of (documents list, file_paths list)
+    """
     documents: list[str] = []
     file_paths: list[str] = []
     directory = Path(files_dir)
@@ -71,18 +160,46 @@ def _load_documents_from_dir(files_dir: str, workspace: str | None = None) -> Tu
         return documents, file_paths
 
     ws = workspace or DEFAULT_WORKSPACE
-    for file_path in sorted(directory.glob("*.txt")):
-        documents.append(file_path.read_text(encoding="utf-8"))
-        
-        # Create FileMetadata object (skipping MinioId as requested)
-        file_metadata = FileMetadata(
-            FileDisplayName=file_path.name,
-            DownloadLink=str(file_path.absolute()),
-            Workspace=ws,
-            MinioId=None  # Skipped as requested
-        )
-        # Convert to JSON string for storage
-        file_paths.append(file_metadata.to_json())
+    # Support multiple file types: TXT, PDF, DOCX, DOC
+    # Note: Using individual libraries (pymupdf for PDF, python-docx for DOCX)
+    # for better Windows compatibility and easier installation
+    supported_patterns = ["*.txt", "*.pdf", "*.docx", "*.doc"]
+    
+    all_files = []
+    for pattern in supported_patterns:
+        all_files.extend(directory.glob(pattern))
+    
+    # Remove duplicates and sort
+    all_files = sorted(set(all_files))
+    
+    for file_path in all_files:
+        try:
+            # Extract text based on file type
+            text_content = _extract_text_from_file(file_path)
+            
+            if not text_content.strip():
+                logger.warning(f"Empty content extracted from {file_path.name}. Skipping.")
+                continue
+            
+            documents.append(text_content)
+            
+            # Create FileMetadata object (skipping MinioId as requested)
+            file_metadata = FileMetadata(
+                FileDisplayName=file_path.name,
+                DownloadLink=str(file_path.absolute()),
+                Workspace=ws,
+                MinioId=None  # Skipped as requested
+            )
+            # Convert to JSON string for storage
+            file_paths.append(file_metadata.to_json())
+            
+            logger.debug(f"Loaded document: {file_path.name}")
+            
+        except Exception as e:
+            logger.error(f"Error processing file {file_path.name}: {e}")
+            continue
+    
+    logger.info(f"Loaded {len(documents)} documents from {files_dir}")
     return documents, file_paths
 
 
